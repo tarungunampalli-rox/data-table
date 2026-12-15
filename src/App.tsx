@@ -1,9 +1,10 @@
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Zap } from 'lucide-react'
 import { DataTable } from '@/components/core'
 import { CellWriteTestHarness } from '@/dev'
 import { Button } from '@/components/ui/button'
-import type { Column, Row } from '@/components/core'
+import type { Column, Row, CellValue } from '@/components/core'
 import { ColumnType } from '@/components/core'
 import type { PersonRow, CellStatus } from '@/types/personRow'
 
@@ -27,7 +28,8 @@ async function fetchRows(): Promise<PersonRow[]> {
 function mapPersonRowToTableRow(row: PersonRow): Row {
   const cells: Record<string, CellStatus> = {}
   const fields = ['firstName', 'lastName', 'email', 'workEmail', 'companyName'] as const
-  const data: Record<string, string> = {
+  const data: Record<string, string | number> = {
+    id: row.id,
     createdAt: row.createdAt,
     lastModifiedAt: row.lastModifiedAt,
   }
@@ -45,7 +47,95 @@ export default function App() {
     queryFn: fetchRows,
   })
 
-  const tableData: Row[] = rows.map(mapPersonRowToTableRow)
+  const tableData: Row[] = useMemo(
+    () => rows.map(mapPersonRowToTableRow),
+    [rows]
+  )
+
+  const [localEdits, setLocalEditsState] = useState<Record<string, CellValue>>({})
+  const localEditsRef = useRef(localEdits)
+  localEditsRef.current = localEdits
+  const lastEditedCellRef = useRef<{ dataIndex: number; columnId: string } | null>(
+    null
+  )
+  const lastSubmittedCellRef = useRef<{ dataIndex: number; columnId: string } | null>(
+    null
+  )
+  const isSubmittingRef = useRef(false)
+  const prevTableDataRef = useRef<Row[]>([])
+  prevTableDataRef.current = tableData
+
+  const setLocalEdits = useCallback(
+    (updater: (prev: Record<string, CellValue>) => Record<string, CellValue>) => {
+      setLocalEditsState((prev) => {
+        const next = updater(prev)
+        return next
+      })
+    },
+    []
+  )
+
+  const columnIds = useMemo(() => columns.map((c) => c.id), [columns])
+  const dataWithLocal = useMemo(() => {
+    const result: Row[] = []
+    for (let i = 0; i < tableData.length; i++) {
+      const row = tableData[i]
+      const merged = { ...row, cellsWithLocalEdit: {} as Record<string, boolean> } as Row
+      if (row.id == null) {
+        result.push(merged)
+        continue
+      }
+      for (const colId of columnIds) {
+        const key = `${row.id}_${colId}`
+        const localVal = localEdits[key]
+        if (localVal !== undefined) {
+          merged[colId] = localVal
+          merged.cellsWithLocalEdit![colId] = true
+        }
+      }
+      result.push(merged)
+    }
+    return result
+  }, [tableData, localEdits, columnIds])
+
+  const handleCellChange = (rowId: number, columnId: string, value: CellValue) => {
+    lastEditedCellRef.current = { dataIndex: rowId, columnId }
+    setLocalEdits((prev) => ({
+      ...prev,
+      [`${rowId}_${columnId}`]: value,
+    }))
+  }
+
+  const handleCellSubmit = useCallback(
+    (rowId: number, columnId: string) => {
+      lastSubmittedCellRef.current = { dataIndex: rowId, columnId }
+      isSubmittingRef.current = true
+      const key = `${rowId}_${columnId}`
+      const row = tableData.find((r) => r.id === rowId)
+      const value = localEditsRef.current[key] ?? row?.[columnId]
+      fetch(`/api/rows/${rowId}/cells/${columnId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: String(value ?? '') }),
+      })
+        .then((res) => {
+          if (res.ok) {
+            setLocalEditsState((prev) => {
+              const next = { ...prev }
+              delete next[key]
+              return next
+            })
+            refetch()
+          }
+        })
+        .catch(() => {
+        })
+        .finally(() => {
+          isSubmittingRef.current = false
+        })
+    },
+    [tableData, refetch]
+  )
 
   return (
     <div className="flex h-full flex-col bg-gradient-to-br from-slate-50 via-white to-slate-100">
@@ -90,7 +180,12 @@ export default function App() {
               Loading rows…
             </div>
           ) : (
-            <DataTable columns={columns} data={tableData} />
+            <DataTable
+              columns={columns}
+              data={dataWithLocal}
+              onCellChange={handleCellChange}
+              onCellSubmit={handleCellSubmit}
+            />
           )}
         </div>
       </main>

@@ -22,15 +22,20 @@ export interface Column {
 }
 
 export type Row = Record<string, CellValue> & {
+  id?: number
   cells?: Record<string, CellStatus>
+  cellsWithLocalEdit?: Record<string, boolean>
 }
 
-export type OnCellChange = (rowIndex: number, columnId: string, value: CellValue) => void
+export type OnCellChange = (rowId: number, columnId: string, value: CellValue) => void
+
+export type OnCellSubmit = (rowId: number, columnId: string) => void
 
 export interface DataTableProps {
   columns: Column[]
   data: Row[]
   onCellChange?: OnCellChange
+  onCellSubmit?: OnCellSubmit
   onRemoveRow?: (rowIndex: number) => void
   onRemoveColumn?: (columnId: string) => void
 }
