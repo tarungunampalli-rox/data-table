@@ -11,6 +11,7 @@ export type {
   CellStatus,
   DataTableProps,
   OnCellChange,
+  OnCellSubmit,
   RowWithIndex,
 } from './dataTable.types'
 export { ColumnType, StringInputType } from './dataTable.types'

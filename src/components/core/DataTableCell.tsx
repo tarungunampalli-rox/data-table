@@ -1,3 +1,5 @@
+import type { KeyboardEvent } from 'react'
+import { useEffect, useRef } from 'react'
 import { format } from 'date-fns'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -26,7 +28,9 @@ export interface DataTableCellProps {
   column: Column
   value: CellValue
   cellStatus?: CellStatus
+  hasLocalEdit?: boolean
   onChange: (value: CellValue) => void
+  onSubmit?: () => void
   disabled: boolean
 }
 
@@ -34,45 +38,35 @@ export function DataTableCell({
   column,
   value,
   cellStatus,
+  hasLocalEdit,
   onChange,
+  onSubmit,
   disabled,
 }: DataTableCellProps) {
   const { type } = column
   const inputType = column.inputType ?? StringInputType.Input
+  const valueRef = useRef<CellValue>(value)
+  useEffect(() => {
+    valueRef.current = value
+  }, [value])
 
-  if (cellStatus === 'QUEUED') {
-    return (
-      <div className={cn(CELL_STATUS_BASE, 'text-muted-foreground')}>
-        <span className="cell-shimmer truncate">Queued...</span>
-      </div>
-    )
-  }
-
-  if (cellStatus === 'RUNNING') {
-    return (
-      <div className={cn(CELL_STATUS_BASE, 'text-muted-foreground')}>
-        <span className="cell-shimmer truncate">Running...</span>
-      </div>
-    )
-  }
-
-  if (cellStatus === 'FAILED') {
-    return (
-      <div className={cn(CELL_STATUS_BASE, 'font-medium text-destructive')}>
-        <span className="truncate">Failed</span>
-      </div>
-    )
-  }
-
-  if (cellStatus === 'FINISHED') {
-    return (
-      <div className={cn(CELL_STATUS_BASE, 'text-foreground')}>
-        <span className="block min-w-0 truncate">
-          {formatCellValue(value, column)}
-        </span>
-      </div>
-    )
-  }
+  const statusDisplay =
+    cellStatus === 'QUEUED'
+      ? 'Queued...'
+      : cellStatus === 'RUNNING'
+        ? 'Running...'
+        : cellStatus === 'FAILED'
+          ? 'Failed'
+          : null
+  const showStatusPlaceholder = statusDisplay && !hasLocalEdit
+  const displayValue = showStatusPlaceholder ? statusDisplay : (value ?? '')
+  const statusClassName =
+    cellStatus === 'QUEUED' || cellStatus === 'RUNNING'
+      ? 'text-muted-foreground'
+      : cellStatus === 'FAILED'
+        ? 'font-medium text-destructive'
+        : ''
+  const showShimmer = showStatusPlaceholder && (cellStatus === 'QUEUED' || cellStatus === 'RUNNING')
 
   if (type === ColumnType.Boolean) {
     return (
@@ -86,16 +80,24 @@ export function DataTableCell({
     )
   }
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      onSubmit?.()
+    }
+  }
+
   if (type === ColumnType.Number) {
     return (
       <Input
         type="number"
-        value={value ?? ''}
+        value={displayValue}
         onChange={(e) =>
           onChange(e.target.value === '' ? '' : Number(e.target.value))
         }
+        onKeyDown={handleKeyDown}
         disabled={disabled}
-        className={INPUT_CLASS}
+        className={cn(INPUT_CLASS, showStatusPlaceholder && statusClassName, showShimmer && 'cell-shimmer')}
       />
     )
   }
@@ -106,16 +108,18 @@ export function DataTableCell({
       iso && !Number.isNaN(new Date(iso).getTime())
         ? new Date(iso).toISOString().slice(0, 16)
         : ''
+    const datetimeDisplay = showStatusPlaceholder ? statusDisplay : local
     return (
       <Input
-        type="datetime-local"
-        value={local}
+        type={showStatusPlaceholder ? 'text' : 'datetime-local'}
+        value={datetimeDisplay}
         onChange={(e) => {
           const v = e.target.value
           onChange(v ? new Date(v).toISOString() : '')
         }}
+        onKeyDown={handleKeyDown}
         disabled={disabled}
-        className={INPUT_CLASS}
+        className={cn(INPUT_CLASS, showStatusPlaceholder && statusClassName, showShimmer && 'cell-shimmer')}
       />
     )
   }
@@ -123,11 +127,17 @@ export function DataTableCell({
   if (inputType === StringInputType.Textarea) {
     return (
       <textarea
-        value={value ?? ''}
+        value={displayValue}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={handleKeyDown}
         disabled={disabled}
         rows={2}
-        className={cn(INPUT_CLASS, 'resize-y overflow-hidden placeholder:text-muted-foreground')}
+        className={cn(
+          INPUT_CLASS,
+          'resize-y overflow-hidden placeholder:text-muted-foreground',
+          showStatusPlaceholder && statusClassName,
+          showShimmer && 'cell-shimmer'
+        )}
       />
     )
   }
@@ -135,10 +145,11 @@ export function DataTableCell({
   return (
     <Input
       type="text"
-      value={value ?? ''}
+      value={displayValue}
       onChange={(e) => onChange(e.target.value)}
+      onKeyDown={handleKeyDown}
       disabled={disabled}
-      className={INPUT_CLASS}
+      className={cn(INPUT_CLASS, showStatusPlaceholder && statusClassName, showShimmer && 'cell-shimmer')}
     />
   )
 }

@@ -1,7 +1,7 @@
 import React from 'react'
 import { TableCell } from '@/components/ui/table'
 import { DataTableCell } from './DataTableCell'
-import type { Column, OnCellChange, Row } from './dataTable.types'
+import type { Column, OnCellChange, OnCellSubmit, Row } from './dataTable.types'
 
 export interface DataTableRowProps {
   row: Row
@@ -9,6 +9,7 @@ export interface DataTableRowProps {
   columns: Column[]
   rowHeight: number
   onCellChange: OnCellChange | undefined
+  onCellSubmit: OnCellSubmit | undefined
   getColumnWidth: (columnId: string) => number
 }
 
@@ -18,6 +19,7 @@ export const DataTableRow = React.memo(function DataTableRow({
   columns,
   rowHeight,
   onCellChange,
+  onCellSubmit,
   getColumnWidth,
 }: DataTableRowProps) {
   return (
@@ -37,12 +39,14 @@ export const DataTableRow = React.memo(function DataTableRow({
           >
             <div className="h-full w-full min-h-0 min-w-0">
               <DataTableCell
-              column={col}
-              value={row[col.id]}
-              cellStatus={row.cells?.[col.id]}
-              onChange={(value) => onCellChange?.(dataIndex, col.id, value)}
-              disabled={false}
-            />
+                column={col}
+                value={row[col.id]}
+                cellStatus={row.cells?.[col.id]}
+                hasLocalEdit={row.cellsWithLocalEdit?.[col.id]}
+                onChange={(value) => row.id != null && onCellChange?.(row.id, col.id, value)}
+                onSubmit={() => row.id != null && onCellSubmit?.(row.id, col.id)}
+                disabled={false}
+              />
             </div>
           </TableCell>
         )

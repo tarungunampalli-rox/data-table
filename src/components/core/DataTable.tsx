@@ -16,6 +16,7 @@ export default function DataTable({
   columns,
   data,
   onCellChange,
+  onCellSubmit,
   onRemoveRow,
   onRemoveColumn,
 }: DataTableProps) {
@@ -147,6 +148,7 @@ export default function DataTable({
                     columns={columns}
                     rowHeight={rowHeight}
                     onCellChange={onCellChange}
+                    onCellSubmit={onCellSubmit}
                     getColumnWidth={getColumnWidth}
                   />
                   {onRemoveRow && (
